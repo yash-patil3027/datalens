@@ -1,0 +1,297 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Data Lens – drop in a dataset, get answers</title>
+<meta name="claude:search" content="A data analysis web app where you upload or paste a CSV or JSON dataset, then sort, search and filter it, and see automatic summary statistics, written insights, correlations and charts. Similar to a Streamlit data explorer. Runs entirely in the browser.">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,400;12..96,600;12..96,800&display=swap">
+<style>
+:root{--bg:#f2f4f1;--panel:#fff;--ink:#14202b;--mute:#5d6b76;--line:#d8ded9;--accent:#0b6e63;--accent2:#d99a00;--soft:#e3efec;
+box-sizing:border-box;padding-top:env(safe-area-inset-top,0px);padding-bottom:env(safe-area-inset-bottom,0px)}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]){--bg:#10171c;--panel:#18222a;--ink:#e8eef0;--mute:#93a3ad;--line:#2b3a44;--accent:#3fc7b3;--accent2:#f0b73a;--soft:#17332f}}
+:root[data-theme="dark"]{--bg:#10171c;--panel:#18222a;--ink:#e8eef0;--mute:#93a3ad;--line:#2b3a44;--accent:#3fc7b3;--accent2:#f0b73a;--soft:#17332f}
+*{box-sizing:border-box}
+html{scroll-padding-top:env(safe-area-inset-top,0px)}
+body{margin:0;background:var(--bg);color:var(--ink);font:400 15px/1.5 "Bricolage Grotesque",system-ui,-apple-system,"Segoe UI",sans-serif;font-variant-numeric:tabular-nums}
+main{max-width:1100px;margin:0 auto;padding:28px 18px 60px}
+h1{font-size:clamp(32px,6vw,56px);line-height:1;margin:0 0 8px;font-weight:800;letter-spacing:-.03em}
+.sub{color:var(--mute);margin:0 0 22px;max-width:56ch}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:10px;padding:16px}
+.drop{border:2px dashed var(--line);border-radius:10px;padding:30px 18px;text-align:center;background:var(--panel);transition:.15s}
+.drop.over{border-color:var(--accent);background:var(--soft)}
+button,select,input,textarea{font:inherit;color:var(--ink)}
+button{background:var(--panel);border:1px solid var(--line);border-radius:7px;padding:7px 13px;cursor:pointer}
+button:hover{border-color:var(--accent)}
+button.pri{background:var(--accent);border-color:var(--accent);color:#fff;font-weight:600}
+:root[data-theme="dark"] button.pri{color:#06201c}
+@media (prefers-color-scheme:dark){:root:not([data-theme="light"]) button.pri{color:#06201c}}
+button:focus-visible,select:focus-visible,input:focus-visible,textarea:focus-visible{outline:2px solid var(--accent2);outline-offset:2px}
+input,select,textarea{background:var(--bg);border:1px solid var(--line);border-radius:7px;padding:7px 10px}
+textarea{width:100%;min-height:70px;margin-top:10px;font-size:13px}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:center}
+.stats{display:grid;grid-template-columns:repeat(auto-fit,minmax(130px,1fr));gap:10px;margin:18px 0}
+.stat b{display:block;font-size:26px;font-weight:800;line-height:1.1}
+.stat span{color:var(--mute);font-size:13px}
+.tabs{display:flex;gap:4px;border-bottom:1px solid var(--line);margin:6px 0 16px}
+.tabs button{border:0;border-bottom:3px solid transparent;border-radius:0;background:none;padding:9px 14px;font-weight:600;color:var(--mute)}
+.tabs button.on{color:var(--ink);border-bottom-color:var(--accent)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0}
+.chip{background:var(--soft);border-radius:99px;padding:3px 6px 3px 12px;font-size:13px}
+.chip button{border:0;background:none;padding:0 6px;color:var(--mute)}
+.wrap{overflow-x:auto;border:1px solid var(--line);border-radius:10px;background:var(--panel)}
+table{border-collapse:collapse;width:100%;font-size:14px}
+th,td{padding:8px 12px;text-align:left;white-space:nowrap;border-bottom:1px solid var(--line)}
+th{position:sticky;top:0;background:var(--panel);cursor:pointer;user-select:none;font-weight:600}
+th small{color:var(--mute);font-weight:400;margin-left:4px}
+td.n,th.n{text-align:right}
+tr:nth-child(even) td{background:color-mix(in srgb,var(--bg) 55%,transparent)}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(300px,1fr));gap:14px}
+.ins{border-left:4px solid var(--accent2);padding:8px 12px;margin:0 0 8px;background:var(--panel);border-radius:0 8px 8px 0}
+.bar{display:grid;grid-template-columns:110px 1fr 50px;gap:8px;align-items:center;font-size:13px;margin:4px 0}
+.bar i{display:block;height:14px;background:var(--accent);border-radius:3px}
+.bar span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.hist{display:flex;align-items:flex-end;gap:3px;height:140px;border-bottom:1px solid var(--line)}
+.hist i{flex:1;background:var(--accent);border-radius:3px 3px 0 0;min-height:2px}
+.axis{display:flex;justify-content:space-between;font-size:12px;color:var(--mute);margin-top:4px}
+h2{font-size:18px;margin:0 0 10px}h3{font-size:15px;margin:0 0 8px}
+.mute{color:var(--mute);font-size:13px}
+.hide{display:none}
+svg text{fill:var(--mute);font-size:11px}
+@media (prefers-reduced-motion:reduce){*{transition:none!important}}
+</style>
+</head>
+<body>
+<main>
+<h1>Data Lens</h1>
+<p class="sub">Drop in a CSV or JSON file. Sort it, filter it, and get plain-language insights and charts in seconds. Everything stays in your browser.</p>
+
+<section id="load" class="drop">
+  <p style="margin:0 0 12px"><b>Drop a file here</b> or choose one</p>
+  <div class="row" style="justify-content:center">
+    <button class="pri" id="pick">Choose file</button>
+    <button id="sample">Try sample data</button>
+    <button id="pasteBtn">Paste data</button>
+  </div>
+  <input type="file" id="file" accept=".csv,.tsv,.txt,.json" class="hide">
+  <div id="pasteBox" class="hide"><textarea id="paste" placeholder="Paste CSV or JSON here"></textarea><button class="pri" id="pasteGo" style="margin-top:8px">Analyze</button></div>
+  <p id="err" class="mute" style="color:#c0392b;margin:10px 0 0"></p>
+</section>
+
+<section id="app" class="hide">
+  <div class="row" style="justify-content:space-between"><h2 id="name" style="margin:0">Dataset</h2><button id="reset">Load another dataset</button></div>
+  <div class="stats" id="stats"></div>
+  <div class="tabs" id="tabs"><button data-t="table" class="on">Table</button><button data-t="insights">Insights</button><button data-t="explore">Explore</button></div>
+
+  <div id="t-table">
+    <div class="row">
+      <input id="q" type="search" placeholder="Search all columns" style="flex:1;min-width:180px">
+      <select id="fc"></select>
+      <select id="fo"><option value="has">contains</option><option value="eq">equals</option><option value="gt">greater than</option><option value="lt">less than</option></select>
+      <input id="fv" placeholder="value" style="width:120px">
+      <button class="pri" id="fadd">Add filter</button>
+    </div>
+    <div class="chips" id="chips"></div>
+    <div class="wrap" style="max-height:520px;overflow:auto"><table id="tbl"></table></div>
+    <div class="row" style="justify-content:space-between;margin-top:10px"><span class="mute" id="pinfo"></span><span class="row"><button id="prev">Previous</button><button id="next">Next</button></span></div>
+  </div>
+
+  <div id="t-insights" class="hide"></div>
+  <div id="t-explore" class="hide">
+    <div class="grid">
+      <div class="card"><h3>Distribution</h3><select id="dc"></select><div id="dout" style="margin-top:12px"></div></div>
+      <div class="card"><h3>Compare two numbers</h3><div class="row"><select id="sx"></select><select id="sy"></select></div><div id="sout" style="margin-top:12px"></div></div>
+      <div class="card"><h3>Group and summarize</h3><div class="row"><select id="gc"></select><select id="ga"><option value="mean">average of</option><option value="sum">total of</option><option value="count">count</option></select><select id="gv"></select></div><div id="gout" style="margin-top:12px"></div></div>
+    </div>
+    <p class="mute">Charts use the rows that match your current filters.</p>
+  </div>
+</section>
+</main>
+<script>
+const $=s=>document.querySelector(s);
+const esc=s=>String(s??'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const fmt=n=>n==null||isNaN(n)?'–':Math.abs(n)>=1000?n.toLocaleString(undefined,{maximumFractionDigits:0}):(+n.toFixed(2)).toString();
+let S={cols:[],rows:[],filters:[],sort:null,q:'',page:0,name:''};
+const PS=25;
+
+/* ---------- parsing ---------- */
+function parseCSV(t){
+  t=t.replace(/^\uFEFF/,'');
+  const first=t.split(/\r?\n/)[0]||'';
+  const d=[',',';','\t','|'].map(x=>[x,first.split(x).length]).sort((a,b)=>b[1]-a[1])[0][0];
+  const out=[];let r=[],f='',q=false;
+  for(let i=0;i<t.length;i++){const c=t[i];
+    if(q){if(c==='"'){if(t[i+1]==='"'){f+='"';i++}else q=false}else f+=c}
+    else if(c==='"')q=true;
+    else if(c===d){r.push(f);f=''}
+    else if(c==='\n'||c==='\r'){if(c==='\r'&&t[i+1]==='\n')i++;r.push(f);out.push(r);r=[];f=''}
+    else f+=c}
+  if(f!==''||r.length){r.push(f);out.push(r)}
+  return out.filter(x=>x.some(v=>v.trim()!==''));
+}
+function ingest(text,name){
+  let head,mat;
+  const tt=text.trim();
+  if(tt[0]==='['||tt[0]==='{'){
+    let j=JSON.parse(tt);if(!Array.isArray(j))j=Object.values(j).find(Array.isArray)||[j];
+    head=[...new Set(j.flatMap(o=>Object.keys(o)))];
+    mat=j.map(o=>head.map(h=>typeof o[h]==='object'&&o[h]!==null?JSON.stringify(o[h]):o[h]));
+  }else{const p=parseCSV(tt);head=p[0].map((h,i)=>h.trim()||'column '+(i+1));mat=p.slice(1)}
+  if(!mat.length)throw new Error('No data rows found.');
+  const cols=head.map((h,i)=>{
+    const raw=mat.map(r=>r[i]==null?'':String(r[i]).trim());
+    const filled=raw.filter(v=>v!=='');
+    const nums=filled.map(v=>Number(v.replace(/[$,%]/g,'')));
+    const isNum=filled.length>0&&nums.filter(x=>!isNaN(x)).length>=filled.length*.9;
+    return {name:h,type:isNum?'num':'cat',vals:raw.map(v=>v===''?null:isNum?(isNaN(Number(v.replace(/[$,%]/g,'')))?null:Number(v.replace(/[$,%]/g,''))):v)};
+  });
+  S={cols,rows:mat.map((_,i)=>i),filters:[],sort:null,q:'',page:0,name};
+  show();
+}
+
+/* ---------- stats ---------- */
+const num=a=>a.filter(v=>v!=null);
+const sum=a=>a.reduce((x,y)=>x+y,0);
+const mean=a=>a.length?sum(a)/a.length:NaN;
+const quant=(s,p)=>{const i=(s.length-1)*p,l=Math.floor(i);return s[l]+(s[Math.ceil(i)]-s[l])*(i-l)};
+function summary(c,idx){
+  const v=num(idx.map(i=>c.vals[i]));
+  if(c.type==='num'){const s=[...v].sort((a,b)=>a-b),m=mean(v);
+    const sd=Math.sqrt(mean(v.map(x=>(x-m)**2)));
+    const q1=quant(s,.25),q3=quant(s,.75),iqr=q3-q1;
+    return {n:v.length,miss:idx.length-v.length,mean:m,med:quant(s,.5),min:s[0],max:s[s.length-1],sd,out:s.filter(x=>x<q1-1.5*iqr||x>q3+1.5*iqr).length}}
+  const cnt={};v.forEach(x=>cnt[x]=(cnt[x]||0)+1);
+  const top=Object.entries(cnt).sort((a,b)=>b[1]-a[1]);
+  return {n:v.length,miss:idx.length-v.length,uniq:top.length,top};
+}
+function corr(a,b,idx){
+  const p=idx.map(i=>[a.vals[i],b.vals[i]]).filter(x=>x[0]!=null&&x[1]!=null);
+  if(p.length<5)return NaN;
+  const mx=mean(p.map(x=>x[0])),my=mean(p.map(x=>x[1]));
+  let sxy=0,sx=0,sy=0;p.forEach(([x,y])=>{sxy+=(x-mx)*(y-my);sx+=(x-mx)**2;sy+=(y-my)**2});
+  return sxy/Math.sqrt(sx*sy);
+}
+
+/* ---------- filtering and sorting ---------- */
+function view(){
+  const q=S.q.toLowerCase();
+  let r=S.rows.filter(i=>{
+    if(q&&!S.cols.some(c=>String(c.vals[i]??'').toLowerCase().includes(q)))return false;
+    return S.filters.every(f=>{const c=S.cols[f.c],v=c.vals[i];if(v==null)return false;
+      if(f.o==='has')return String(v).toLowerCase().includes(f.v.toLowerCase());
+      if(f.o==='eq')return c.type==='num'?v===Number(f.v):String(v).toLowerCase()===f.v.toLowerCase();
+      const x=Number(f.v);return f.o==='gt'?v>x:v<x});
+  });
+  if(S.sort){const c=S.cols[S.sort.c],d=S.sort.d;
+    r=[...r].sort((a,b)=>{const x=c.vals[a],y=c.vals[b];
+      if(x==null)return 1;if(y==null)return -1;
+      return d*(c.type==='num'?x-y:String(x).localeCompare(String(y)))})}
+  return r;
+}
+
+/* ---------- rendering ---------- */
+function show(){
+  $('#load').classList.add('hide');$('#app').classList.remove('hide');
+  $('#name').textContent=S.name;
+  const opts=S.cols.map((c,i)=>`<option value="${i}">${esc(c.name)}</option>`).join('');
+  const nopts=S.cols.map((c,i)=>c.type==='num'?`<option value="${i}">${esc(c.name)}</option>`:'').join('');
+  const copts=S.cols.map((c,i)=>c.type==='cat'?`<option value="${i}">${esc(c.name)}</option>`:'').join('');
+  $('#fc').innerHTML=opts;$('#dc').innerHTML=opts;$('#sx').innerHTML=nopts;$('#sy').innerHTML=nopts;
+  $('#gc').innerHTML=copts||opts;$('#gv').innerHTML=nopts;
+  if($('#sy').options.length>1)$('#sy').selectedIndex=1;
+  $('#q').value='';render();
+}
+function render(){
+  const v=view();
+  const nn=S.cols.filter(c=>c.type==='num').length;
+  const miss=S.cols.reduce((s,c)=>s+c.vals.filter(x=>x==null).length,0);
+  $('#stats').innerHTML=[['Rows shown',v.length.toLocaleString()+' of '+S.rows.length.toLocaleString()],['Columns',S.cols.length],['Numeric columns',nn],['Missing cells',fmt(miss)]]
+    .map(([a,b])=>`<div class="card stat"><b>${b}</b><span>${a}</span></div>`).join('');
+  $('#chips').innerHTML=S.filters.map((f,i)=>`<span class="chip">${esc(S.cols[f.c].name)} ${{has:'contains',eq:'=',gt:'>',lt:'<'}[f.o]} ${esc(f.v)}<button data-rm="${i}" aria-label="Remove filter">×</button></span>`).join('');
+  const pages=Math.max(1,Math.ceil(v.length/PS));if(S.page>=pages)S.page=pages-1;
+  const sl=v.slice(S.page*PS,S.page*PS+PS);
+  $('#tbl').innerHTML='<thead><tr>'+S.cols.map((c,i)=>`<th class="${c.type==='num'?'n':''}" data-s="${i}">${esc(c.name)}<small>${S.sort&&S.sort.c===i?(S.sort.d>0?'▲':'▼'):''}</small></th>`).join('')+'</tr></thead><tbody>'+
+    (sl.length?sl.map(i=>'<tr>'+S.cols.map(c=>`<td class="${c.type==='num'?'n':''}">${c.vals[i]==null?'<span class="mute">–</span>':esc(c.type==='num'?fmt(c.vals[i]):c.vals[i])}</td>`).join('')+'</tr>').join(''):`<tr><td colspan="${S.cols.length}" class="mute">No rows match these filters. Remove a filter to see more.</td></tr>`)+'</tbody>';
+  $('#pinfo').textContent=v.length?`Rows ${S.page*PS+1}–${Math.min(v.length,S.page*PS+PS)} of ${v.length}`:'0 rows';
+  insights(v);explore();
+}
+function insights(v){
+  const out=[],T=S.cols;
+  out.push(`This view has <b>${v.length.toLocaleString()}</b> rows across <b>${T.length}</b> columns.`);
+  T.forEach(c=>{const s=summary(c,v);if(!s.n)return;
+    if(s.miss/v.length>.05)out.push(`<b>${esc(c.name)}</b> is missing in ${Math.round(100*s.miss/v.length)}% of rows.`);
+    if(c.type==='num'){
+      if(s.sd>0&&Math.abs(s.mean-s.med)/s.sd>.3)out.push(`<b>${esc(c.name)}</b> is skewed ${s.mean>s.med?'high':'low'}: the average (${fmt(s.mean)}) sits ${s.mean>s.med?'above':'below'} the median (${fmt(s.med)}).`);
+      if(s.out)out.push(`<b>${esc(c.name)}</b> has ${s.out} unusual value${s.out>1?'s':''} far from the rest (range ${fmt(s.min)} to ${fmt(s.max)}).`);
+    }else if(s.uniq>1&&s.uniq<=30&&s.top[0][1]/s.n>.3)out.push(`In <b>${esc(c.name)}</b>, “${esc(s.top[0][0])}” makes up ${Math.round(100*s.top[0][1]/s.n)}% of rows.`);
+    else if(s.uniq===1)out.push(`<b>${esc(c.name)}</b> has only one value (“${esc(s.top[0][0])}”), so it can’t explain differences.`);
+  });
+  const ns=T.filter(c=>c.type==='num'),pairs=[];
+  for(let i=0;i<ns.length;i++)for(let j=i+1;j<ns.length;j++){const r=corr(ns[i],ns[j],v);if(!isNaN(r))pairs.push([ns[i],ns[j],r])}
+  pairs.sort((a,b)=>Math.abs(b[2])-Math.abs(a[2]));
+  pairs.slice(0,3).filter(p=>Math.abs(p[2])>.4).forEach(([a,b,r])=>out.push(`<b>${esc(a.name)}</b> and <b>${esc(b.name)}</b> move ${r>0?'together':'in opposite directions'} (correlation ${r.toFixed(2)}).`));
+  const rows=T.map(c=>{const s=summary(c,v);return c.type==='num'?
+    `<tr><td>${esc(c.name)}</td><td class="n">${s.n}</td><td class="n">${fmt(s.mean)}</td><td class="n">${fmt(s.med)}</td><td class="n">${fmt(s.min)}</td><td class="n">${fmt(s.max)}</td><td class="n">${fmt(s.sd)}</td></tr>`:
+    `<tr><td>${esc(c.name)}</td><td class="n">${s.n}</td><td colspan="5" class="mute">${s.uniq} unique · most common: ${esc(s.top[0]?s.top[0][0]:'–')}</td></tr>`}).join('');
+  $('#t-insights').innerHTML=`<h2>What stands out</h2>${out.map(x=>`<p class="ins">${x}</p>`).join('')}<h2 style="margin-top:22px">Column summary</h2><div class="wrap"><table><thead><tr><th>Column</th><th class="n">Count</th><th class="n">Mean</th><th class="n">Median</th><th class="n">Min</th><th class="n">Max</th><th class="n">Std dev</th></tr></thead><tbody>${rows}</tbody></table></div>`;
+}
+function bars(list){const m=Math.max(...list.map(x=>x[1]),1e-9);
+  return list.map(([k,x])=>`<div class="bar"><span title="${esc(k)}">${esc(k)}</span><span><i style="width:${Math.max(1,100*Math.abs(x)/m)}%"></i></span><span>${fmt(x)}</span></div>`).join('')||'<p class="mute">Nothing to show.</p>'}
+function explore(){
+  const v=view();
+  const c=S.cols[+$('#dc').value];
+  if(c){const s=summary(c,v);
+    if(!s.n)$('#dout').innerHTML='<p class="mute">No values.</p>';
+    else if(c.type==='cat')$('#dout').innerHTML=bars(s.top.slice(0,8));
+    else{const vals=num(v.map(i=>c.vals[i])),B=10,w=(s.max-s.min)||1,h=Array(B).fill(0);
+      vals.forEach(x=>h[Math.min(B-1,Math.floor((x-s.min)/w*B))]++);const mx=Math.max(...h);
+      $('#dout').innerHTML=`<div class="hist">${h.map((n,i)=>`<i style="height:${100*n/mx}%" title="${fmt(s.min+w*i/B)} to ${fmt(s.min+w*(i+1)/B)}: ${n} rows"></i>`).join('')}</div><div class="axis"><span>${fmt(s.min)}</span><span>${fmt(s.max)}</span></div>`}}
+  const x=S.cols[+$('#sx').value],y=S.cols[+$('#sy').value];
+  if(x&&y){const p=v.map(i=>[x.vals[i],y.vals[i]]).filter(q=>q[0]!=null&&q[1]!=null);
+    if(p.length<2)$('#sout').innerHTML='<p class="mute">Not enough data.</p>';
+    else{const xs=p.map(q=>q[0]),ys=p.map(q=>q[1]),x0=Math.min(...xs),x1=Math.max(...xs),y0=Math.min(...ys),y1=Math.max(...ys);
+      const X=a=>40+(a-x0)/((x1-x0)||1)*250,Y=a=>150-(a-y0)/((y1-y0)||1)*135;
+      $('#sout').innerHTML=`<svg viewBox="0 0 300 175" width="100%" role="img" aria-label="Scatter plot of ${esc(y.name)} against ${esc(x.name)}"><line x1="40" y1="150" x2="290" y2="150" stroke="var(--line)"/><line x1="40" y1="15" x2="40" y2="150" stroke="var(--line)"/>${p.slice(0,600).map(q=>`<circle cx="${X(q[0]).toFixed(1)}" cy="${Y(q[1]).toFixed(1)}" r="3" fill="var(--accent)" fill-opacity=".55"/>`).join('')}<text x="40" y="168">${esc(x.name)}: ${fmt(x0)}–${fmt(x1)}</text><text x="44" y="11">${esc(y.name)} up to ${fmt(y1)}</text></svg><p class="mute">Correlation: ${corr(x,y,v).toFixed(2)}</p>`}}
+  const g=S.cols[+$('#gc').value],val=S.cols[+$('#gv').value],a=$('#ga').value;
+  if(g){const m={};v.forEach(i=>{const k=g.vals[i];if(k==null)return;(m[k]=m[k]||[]).push(val&&val.vals[i]!=null?val.vals[i]:null)});
+    const L=Object.entries(m).map(([k,arr])=>{const n=num(arr);return [k,a==='count'?arr.length:a==='sum'?sum(n):mean(n)]}).filter(q=>!isNaN(q[1])).sort((p,q)=>q[1]-p[1]).slice(0,10);
+    $('#gout').innerHTML=bars(L)}
+}
+
+/* ---------- events ---------- */
+document.addEventListener('click',e=>{
+  const t=e.target;
+  if(t.dataset.s!==undefined){const c=+t.dataset.s;S.sort=S.sort&&S.sort.c===c?(S.sort.d===1?{c,d:-1}:null):{c,d:1};render()}
+  else if(t.closest('th')){t.closest('th').click?.call}
+  if(t.dataset.rm!==undefined){S.filters.splice(+t.dataset.rm,1);S.page=0;render()}
+  if(t.dataset.t){document.querySelectorAll('#tabs button').forEach(b=>b.classList.toggle('on',b===t));['table','insights','explore'].forEach(n=>$('#t-'+n).classList.toggle('hide',n!==t.dataset.t))}
+});
+$('#tbl').addEventListener('click',e=>{const th=e.target.closest('th');if(th){const c=+th.dataset.s;S.sort=S.sort&&S.sort.c===c?(S.sort.d===1?{c,d:-1}:null):{c,d:1};render()}});
+$('#q').oninput=e=>{S.q=e.target.value;S.page=0;render()};
+$('#fadd').onclick=()=>{const v=$('#fv').value.trim();if(!v)return;S.filters.push({c:+$('#fc').value,o:$('#fo').value,v});$('#fv').value='';S.page=0;render()};
+$('#fv').onkeydown=e=>{if(e.key==='Enter')$('#fadd').click()};
+$('#prev').onclick=()=>{S.page=Math.max(0,S.page-1);render()};
+$('#next').onclick=()=>{S.page++;render()};
+['dc','sx','sy','gc','ga','gv'].forEach(id=>$('#'+id).onchange=explore);
+$('#reset').onclick=()=>{$('#app').classList.add('hide');$('#load').classList.remove('hide');$('#err').textContent=''};
+
+function tryLoad(text,name){try{$('#err').textContent='';ingest(text,name)}catch(x){$('#err').textContent='Couldn’t read that data: '+x.message+' Check that it’s a CSV with a header row, or a JSON list of objects.'}}
+$('#pick').onclick=()=>$('#file').click();
+$('#file').onchange=e=>{const f=e.target.files[0];if(f)f.text().then(t=>tryLoad(t,f.name))};
+$('#pasteBtn').onclick=()=>$('#pasteBox').classList.toggle('hide');
+$('#pasteGo').onclick=()=>tryLoad($('#paste').value,'Pasted data');
+const dz=$('#load');
+['dragover','dragenter'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.add('over')}));
+['dragleave','drop'].forEach(n=>dz.addEventListener(n,e=>{e.preventDefault();dz.classList.remove('over')}));
+dz.addEventListener('drop',e=>{const f=e.dataTransfer.files[0];if(f)f.text().then(t=>tryLoad(t,f.name))});
+$('#sample').onclick=()=>{
+  let s=7;const r=()=>(s=(s*16807)%2147483647)/2147483647;
+  const regs=['North','South','East','West'],cats=['Laptops','Phones','Audio','Accessories'];
+  let csv='order_id,region,category,units,unit_price,discount_pct,rating,revenue\n';
+  for(let i=1;i<=150;i++){const c=cats[Math.floor(r()*4)],p=Math.round((c==='Laptops'?900:c==='Phones'?600:c==='Audio'?150:30)*(.8+r()*.5)),u=1+Math.floor(r()*r()*12),d=Math.round(r()*25),rt=Math.max(1,Math.min(5,(4.4-d/12+(r()-.5)*1.4))).toFixed(1);
+    csv+=`${1000+i},${regs[Math.floor(r()*4)]},${c},${u},${p},${d},${rt},${Math.round(u*p*(1-d/100))}\n`}
+  tryLoad(csv,'Sample: electronics sales');
+};
+</script>
+</body>
+</html>
